@@ -63,7 +63,7 @@ python3 -m http.server 8770 --bind 127.0.0.1
 NODE_PATH=/tmp/prescup-a11y-tools/node_modules BASE_URL=http://127.0.0.1:8770 node tests/accessibility.cjs
 ```
 
-Raw scanner JSON and screenshots are written outside the repository (default `/tmp/prescup-accessibility-results`; override with `AUDIT_OUTPUT`). Override `AXE_PATH` when using an independently supplied axe script. Analytics requests are blocked in tests; page styling, fonts, images, Bootstrap, and site JavaScript load normally. No scanner is included in the public pages.
+By default, each run writes raw scanner JSON and screenshots to a new private directory under the system temporary directory and prints its path. Set `AUDIT_OUTPUT` to use a directory you control. Override `AXE_PATH` when using an independently supplied axe script. The tests block analytics requests by hostname. Page styling, fonts, images, Bootstrap, and site JavaScript load normally. No scanner is included in the public pages.
 
 ## Remaining review queue
 

@@ -4,19 +4,27 @@
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const base = process.env.BASE_URL || 'http://127.0.0.1:8770';
 const axePath = process.env.AXE_PATH || require.resolve('axe-core/axe.min.js');
-const output = process.env.AUDIT_OUTPUT || '/tmp/prescup-accessibility-results';
-fs.mkdirSync(output, { recursive: true });
+const configuredOutput = process.env.AUDIT_OUTPUT;
+const output = configuredOutput || fs.mkdtempSync(path.join(os.tmpdir(), 'prescup-accessibility-results-'));
+if (configuredOutput) fs.mkdirSync(configuredOutput, { recursive: true });
+console.log(`Accessibility results: ${output}`);
 const routes = ['', 'pc8/', 'media/', 'workshops/', 'game-of-the-month/', 'hack-of-fame/'];
+const googleAnalyticsDomains = ['googletagmanager.com', 'google-analytics.com'];
 
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
         const context = await browser.newContext();
-        await context.route(/googletagmanager|google-analytics|dap.digitalgov.gov/, route => route.abort());
+        await context.route(({ hostname }) => {
+            return hostname === 'dap.digitalgov.gov' || googleAnalyticsDomains.some(domain =>
+                hostname === domain || hostname.endsWith(`.${domain}`)
+            );
+        }, route => route.abort());
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(String(error)));
@@ -30,7 +38,7 @@ const routes = ['', 'pc8/', 'media/', 'workshops/', 'game-of-the-month/', 'hack-
             const results = await page.evaluate(() => axe.run(document, {
                 runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'best-practice'] }
             }));
-            fs.writeFileSync(path.join(output, `${name}.json`), JSON.stringify(results, null, 2));
+            fs.writeFileSync(path.join(output, `${name}.json`), JSON.stringify(results, null, 2), { mode: 0o600 });
             assert.deepEqual(results.violations.map(v => v.id), [], `${name}: axe violations`);
             summary.push({ name, violations: 0, incomplete: results.incomplete.map(v => ({ id: v.id, nodes: v.nodes.length })) });
             console.log(`PASS ${name}`);
@@ -243,7 +251,7 @@ const routes = ['', 'pc8/', 'media/', 'workshops/', 'game-of-the-month/', 'hack-
             await scan(`media-tab-${id}`);
         }
         assert.deepEqual(errors, [], 'no uncaught browser errors');
-        fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify(summary, null, 2));
+        fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify(summary, null, 2), { mode: 0o600 });
         console.log('PASS keyboard, focus rings, manual galleries, image spacing, member profiles, reduced motion, and page error checks');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
